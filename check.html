@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Document</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <style>
+    :root {
+      --primary: #6C63FF;
+      --primary-dark: #564FD1;
+      --light-gray: #E2E8F0;
+      --white: #FFFFFF;
+      --danger: #FF6584;
+      --success: #42E2B8;
+      --warning: #F59E0B;
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Inter', sans-serif; background-color: #F1F5F9; color: #1E293B; min-height: 100vh; display: flex; flex-direction: column; align-items: center; }
+    .header { width: 100%; background: linear-gradient(135deg, var(--primary), var(--primary-dark)); color: white; padding: 20px 0; text-align: center; margin-bottom: 40px; }
+    .container { max-width: 600px; width: 90%; background: var(--white); border-radius: var(--radius); box-shadow: 0 4px 6px rgba(0,0,0,0.1); padding: 40px; margin-bottom: 40px; }
+    h2 { color: var(--primary); margin-bottom: 24px; font-size: 24px; text-align: center; }
+    .input-group { margin-bottom: 28px; }
+    label { display: block; margin-bottom: 10px; font-weight: 600; }
+    input { width: 100%; padding: 14px 16px; border: 1px solid var(--light-gray); border-radius: var(--radius-sm); }
+    .button { padding: 14px 28px; border-radius: var(--radius-sm); font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 10px; min-width: 180px; border: none; justify-content: center; }
+    .button-primary { background-color: var(--primary); color: var(--white); }
+    .record-box { margin-top: 32px; display: none; }
+    .record-item { margin-bottom: 18px; display: flex; flex-wrap: wrap; }
+    .record-label { font-weight: 600; min-width: 140px; }
+    .status-badge { padding: 6px 14px; border-radius: 20px; font-weight: 600; font-size: 13px; margin-left: 10px; display: inline-block; }
+    .status-pending { background-color: rgba(245, 158, 11, 0.1); color: var(--warning); }
+    .status-approved { background-color: rgba(66, 226, 184, 0.1); color: var(--success); }
+    .status-rejected { background-color: rgba(255, 101, 132, 0.1); color: var(--danger); }
+    .student-photo { width: 100px; height: 100px; border-radius: 50%; object-fit: cover; display: block; margin: 0 auto 24px; }
+    .error { color: var(--danger); margin-top: 20px; padding: 14px; background-color: rgba(255,101,132,0.08); border-radius: var(--radius-sm); display: none; }
+    .loading { display: none; justify-content: center; align-items: center; padding: 20px 0; }
+    .spinner { width: 24px; height: 24px; border: 3px solid rgba(108,99,255,0.2); border-top-color: var(--primary); border-radius: 50%; animation: spin 1s linear infinite; }
+#result {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 20px; /* card ke beech ka gap */
+}
+
+/* Har student card */
+#result > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+/* Download button center me */
+#result button {
+  margin: 15px auto 0; /* auto = horizontally center */
+  display: block;
+}
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+
+  <div class="container">
+    <h2>Check Your Application Status</h2>
+    <div class="input-group">
+      <label for="cnic"><i class="fas fa-id-card"></i> CNIC</label>
+      <input type="text" id="cnic" placeholder="Enter your CNIC">
+    </div>
+    <div class="button-group">
+      <button onclick="checkRecord()" class="button button-primary"><i class="fas fa-search"></i> Check Status</button>
+    </div>
+    <div id="loading" class="loading"><div class="spinner"></div></div>
+    <div id="result" class="record-box"></div>
+    <div id="error" class="error"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    // Roll number counter (stored in localStorage)
+    let rollNumberCounter = localStorage.getItem('rollNumberCounter') || 1000;
+    
+    const supabaseUrl = 'https://xzypzkjqjcabioedvmzr.supabase.co';
+    const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh6eXB6a2pxamNhYmlvZWR2bXpyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTMxOTYzOTcsImV4cCI6MjA2ODc3MjM5N30.5Ic571hDQ8iYDfnKg9WCxLTX7VUoLwXxQ967PrRYYW4';
+    const client = supabase.createClient(supabaseUrl, supabaseKey);
+
+    async function checkRecord() {
+      const cnic = document.getElementById('cnic').value.trim();
+      const resultBox = document.getElementById('result');
+      const errorBox = document.getElementById('error');
+      const loading = document.getElementById('loading');
+
+      resultBox.style.display = 'none';
+      errorBox.style.display = 'none';
+      errorBox.textContent = '';
+      loading.style.display = 'flex';
+
+      if (!cnic) {
+        errorBox.textContent = 'Please enter your CNIC.';
+        errorBox.style.display = 'block';
+        loading.style.display = 'none';
+        return;
+      }
+
+      try {
+        const { data, error } = await client.from('students').select('*').eq('cnic', cnic);
+        loading.style.display = 'none';
+
+        if (error || !data || data.length === 0) throw new Error('No record found with this CNIC.');
+
+        let htmlContent = "";
+        data.forEach((record, index) => {
+          const statusClass = `status-${record.status.toLowerCase()}`;
+          const statusText = record.status.charAt(0).toUpperCase() + record.status.slice(1).toLowerCase();
+          const profileImageUrl = record.profile_image || 'https://via.placeholder.com/100?text=No+Image';
+
+          let statusMessage = '';
+          if (record.status.toLowerCase() === 'pending') statusMessage = '<p style="color: var(--warning);"><i class="fas fa-clock"></i> Your application is under review.</p>';
+          else if (record.status.toLowerCase() === 'active') statusMessage = '<p style="color: var(--success);"><i class="fas fa-check-circle"></i> Approved.</p>';
+          else if (record.status.toLowerCase() === 'rejected') statusMessage = '<p style="color: var(--danger);"><i class="fas fa-times-circle"></i> Rejected.</p>';
+          
+          htmlContent += `
+            <div id="student-card-${index}" style="margin-bottom: 20px; border: 1px solid var(--light-gray); border-radius: var(--radius); padding: 20px;">
+              <h3 style="text-align:center;">Application ${data.length > 1 ? `(${index + 1})` : ''}</h3>
+              <img src="${profileImageUrl}" alt="Profile Photo" class="student-photo" />
+              <div class="record-item"><span class="record-label">Full Name:</span><span>${record.name || 'Not provided'}</span></div>
+              <div class="record-item"><span class="record-label">Father's Name:</span><span>${record.father_name || 'Not provided'}</span></div>
+              <div class="record-item"><span class="record-label">Branch:</span><span>${record.branch || 'Not provided'}</span></div>
+              <div class="record-item"><span class="record-label">Phone:</span><span>${record.phone || 'Not provided'}</span></div>
+              <div class="record-item"><span class="record-label">Course:</span><span>${record.course || 'Not provided'}</span></div>
+              <div class="record-item"><span class="record-label">Applied On:</span><span>${new Date(record.created_at).toLocaleString()}</span></div>
+              <div class="record-item"><span class="record-label">Status:</span>
+                <span>${statusText}<span class="status-badge ${statusClass}">${record.status}</span></span>
+              </div>
+              ${statusMessage}
+              ${record.status.toLowerCase() === 'active' ? `
+                <button class="button button-primary" 
+                        onclick="handlePDFClick(this)"
+                        data-name="${record.name || ''}"
+                        data-father="${record.father_name || ''}"
+                        data-cnic="${record.cnic || ''}"
+                        data-course="${record.course || ''}"
+                        data-branch="${record.branch || ''}"
+                        data-created="${record.created_at || ''}"
+                        data-course-detail="${record.course_detail || ''}"
+                        data-status="${record.status || ''}"
+                        data-image="${profileImageUrl}">
+                  <i class="fas fa-id-card"></i> Generate ID Card
+                </button>` : ''}
+            </div>
+          `;
+        });
+
+        resultBox.innerHTML = htmlContent;
+        resultBox.style.display = 'block';
+
+      } catch (error) {
+        errorBox.textContent = error.message;
+        errorBox.style.display = 'block';
+        resultBox.style.display = 'none';
+        loading.style.display = 'none';
+      }
+    }
+    
+    function handlePDFClick(button) {
+      // Increment roll number counter
+      rollNumberCounter++;
+      localStorage.setItem('rollNumberCounter', rollNumberCounter);
+      
+      const data = {
+        name: button.dataset.name || '',
+        fatherName: button.dataset.father || '',
+        cnic: button.dataset.cnic || '',
+        course: button.dataset.course || '',
+        branch: button.dataset.branch || '',
+        created_at: button.dataset.created || '',
+        course_detail: button.dataset.courseDetail || '',
+        status: button.dataset.status || '',
+        profileImageUrl: button.dataset.image || '',
+        rollNumber: `SEP-${rollNumberCounter}`
+      };
+
+      generatePDF(data);
+    }
+ 
+  function generatePDF(data) {
+  const { jsPDF } = window.jspdf;
+
+  // Create a new PDF (ID Card size)
+  const doc = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: [86, 54] // ID card size
+  });
+
+  const downloadBtn = event.target;
+  const originalText = downloadBtn.innerHTML;
+  downloadBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generating...';
+  downloadBtn.disabled = true;
+
+  // Helper: gradient background via canvas
+  function getGradientBackground(width, height, color1, color2) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    const gradient = ctx.createLinearGradient(0, 0, width, height);
+    gradient.addColorStop(0, color1);
+    gradient.addColorStop(1, color2);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+    return canvas.toDataURL("image/png");
+  }
+
+  try {
+    // Hidden QR code container
+    const qrDiv = document.createElement('div');
+    qrDiv.style.position = 'absolute';
+    qrDiv.style.left = '-9999px';
+    document.body.appendChild(qrDiv);
+
+    let qrDataUrl = '';
+    try {
+      const qr = new QRCode(qrDiv, {
+        text: data.rollNumber,
+        width: 120,
+        height: 120,
+        colorDark: "#1e3a8a", // Navy Blue
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.H
+      });
+
+      setTimeout(() => {
+        const qrCanvas = qrDiv.querySelector('canvas');
+        if (!qrCanvas) throw new Error('QR code canvas not found');
+        qrDataUrl = qrCanvas.toDataURL('image/png');
+        renderIDCard();
+      }, 300);
+
+    } catch (qrError) {
+      console.error('QR generation error:', qrError);
+      renderIDCard();
+    }
+
+    function renderIDCard() {
+      const img = new Image();
+      img.crossOrigin = 'Anonymous';
+      img.src = data.profileImageUrl ;
+
+      img.onload = function() {
+        try {
+          // ===== FRONT SIDE =====
+          const bg = getGradientBackground(86 * 4, 54 * 4, "#f8fafc", "#dbeafe");
+          doc.addImage(bg, "PNG", 0, 0, 86, 54);
+
+          // Header bar with logo
+          doc.setFillColor(30, 58, 138); // Navy Blue
+          doc.rect(0, 0, 86, 10, "F");
+          doc.setTextColor(255, 255, 255);
+          doc.setFontSize(7);
+          doc.setFont("helvetica", "bold");
+          doc.text("Institute OF SEP", 43, 6, { align: "center" });
+
+          // Title
+          doc.setTextColor(30, 58, 138); // Navy text
+          doc.setFontSize(6);
+          doc.text("OFFICIAL STUDENT ID CARD", 43, 14, { align: "center" });
+
+          // Photo box with shadow
+          doc.setDrawColor(180, 180, 180);
+          doc.setLineWidth(0.3);
+          doc.roundedRect(8, 18, 25, 32, 2, 2, "S");
+          doc.setFillColor(255, 255, 255);
+          doc.roundedRect(8, 18, 25, 32, 2, 2, "F");
+          doc.addImage(img, "JPEG", 9, 19, 23, 30);
+
+          // Student info
+          let infoY = 20;
+          const labelColor = [107, 114, 128]; // Gray-500
+          const valueColor = [17, 24, 39];    // Gray-900
+
+          function addInfo(label, value) {
+            doc.setTextColor(...labelColor);
+            doc.setFontSize(5);
+            doc.setFont("helvetica", "normal");
+            doc.text(label, 40, infoY);
+            doc.setTextColor(...valueColor);
+            doc.setFont("helvetica", "bold");
+            doc.text(value || "N/A", 55, infoY);
+            infoY += 5;
+          }
+
+         addInfo("Name:", data.name?.toUpperCase() || "N/A");
+addInfo("Father Name:", data.father_name || data.fatherName || "N/A");
+addInfo("Course:", data.course || "N/A");
+addInfo("Category:", data.course_detail || "N/A");
+addInfo("Branch:", data.branch || "N/A");
+addInfo("Apply Date:", data.created_at ? new Date(data.created_at).toLocaleDateString() : "N/A");
+addInfo("Valid Until:", `${new Date().getFullYear() + 1}-06-30`);
+
+          // ===== BACK SIDE =====
+          doc.addPage([86, 54], "landscape");
+          const bg2 = getGradientBackground(86 * 4, 54 * 4, "#ffffff", "#bfdbfe");
+          doc.addImage(bg2, "PNG", 0, 0, 86, 54);
+
+          // Header bar
+          doc.setFillColor(30, 58, 138); // Navy
+          doc.rect(0, 0, 86, 10, "F");
+          doc.setTextColor(255, 255, 255);
+          doc.setFontSize(7);
+          doc.setFont("helvetica", "bold");
+          doc.text("Institute OF SEP", 43, 6, { align: "center" });
+
+          // QR code
+          if (qrDataUrl) {
+            doc.addImage(qrDataUrl, "PNG", 33, 15, 20, 20);
+            doc.setFontSize(5);
+            doc.setTextColor(55, 65, 81); // Gray-700
+            doc.text("Scan to verify student ID", 43, 40, { align: "center" });
+          }
+
+          // Footer
+          doc.setFontSize(4);
+          doc.setTextColor(100, 116, 139); // Gray-600
+          doc.text("Official SEP ID Card - Property of SEP", 43, 50, { align: "center" });
+
+          // Save
+          doc.save(`${data.name.replace(/\s+/g, "_")}_ID_Card.pdf`);
+
+        } catch (e) {
+          console.error("PDF rendering error:", e);
+          alert("Error generating PDF: " + e.message);
+        } finally {
+          document.body.removeChild(qrDiv);
+          downloadBtn.innerHTML = originalText;
+          downloadBtn.disabled = false;
+        }
+      };
+
+      img.onerror = function() {
+        console.error("Profile image load failed");
+        document.body.removeChild(qrDiv);
+        downloadBtn.innerHTML = originalText;
+        downloadBtn.disabled = false;
+        alert("Error loading profile image");
+      };
+    }
+  } catch (e) {
+    console.error("Initial error:", e);
+    alert("Error initializing PDF: " + e.message);
+    downloadBtn.innerHTML = originalText;
+    downloadBtn.disabled = false;
+  }
+}
+
+
+  </script>
+</body>
+</html>
